@@ -208,6 +208,7 @@ a.lnk{color:var(--ink);font-weight:600;text-decoration:underline;text-underline-
 .lrow .pin{width:30px;height:30px;font-size:14px}
 .lrow b{font-family:'Barlow Semi Condensed',sans-serif;font-size:17px;display:block;line-height:1.15}
 .lrow span{font-size:13px;color:var(--mut)}
+.mm{width:100%;height:220px;border-radius:14px;margin:10px 0 8px;background:var(--sunk);overflow:hidden;position:relative;z-index:0}.mm .pin{width:34px;height:34px}.mmcap{font-size:13px;color:var(--mut,#5A5F68);margin:2px 0 0}.idea details.dt{margin-top:8px}
 .mapemb{width:100%;height:210px;border:0;border-radius:12px;display:block;background:var(--sunk);margin:10px 0 8px}
 a.btn{text-decoration:none;color:inherit}a.btn.pri{color:#fff}
 .miss{background:var(--card);border-radius:14px;box-shadow:inset 0 0 0 2px var(--ink);padding:12px;margin-bottom:14px}
@@ -541,7 +542,7 @@ function viewIdei(){
   h+=S.ideas.map(x=>{
     const pi=imgOf(x); const ph=pi?'<img src="'+pi+'" alt="" loading="lazy">':'';
     return '<div class="idea">'+ph+'<div class="bd2"><h4>'+esc(x.title)+'</h4><div class="chips">'+catChip(x.cat)+'</div>'+(x.desc?'<p>'+esc(x.desc)+'</p>':'')+(x.note?'<div class="sub">'+esc(x.note)+'</div>':'')
-     +'<div class="row2" style="margin-top:10px"><select class="fld" id="sel_'+x.id+'" aria-label="Ziua">'+DAYS.map(d=>'<option value="'+d.n+'"'+(UI.day===d.n?' selected':'')+'>'+esc(d.dow+' '+d.n)+'</option>').join('')+'</select><button class="btn pri" data-act="idea-add" data-id="'+x.id+'">Adaugă în zi</button></div>'
+     +(x.lat!=null?'<details class="dt" data-mm><summary>Unde e pe hartă</summary>'+minimapHtml(x)+'<a class="btn" target="_blank" rel="noopener" href="'+gdir(x)+'">Navighează</a></details>':'')+'<div class="row2" style="margin-top:10px"><select class="fld" id="sel_'+x.id+'" aria-label="Ziua">'+DAYS.map(d=>'<option value="'+d.n+'"'+(UI.day===d.n?' selected':'')+'>'+esc(d.dow+' '+d.n)+'</option>').join('')+'</select><button class="btn pri" data-act="idea-add" data-id="'+x.id+'">Adaugă în zi</button></div>'
      +'<button class="btn sm dng" style="margin-top:8px" data-act="idea-rm" data-id="'+x.id+'">Șterge definitiv</button></div></div>';}).join('');
   h+=UI.newIdea?'<div class="addrow"><input class="fld" id="newIdea" placeholder="Numele ideii…" aria-label="Idee nouă"><button class="btn pri" data-act="idea-new-save">Adaugă</button><button class="btn" data-act="idea-new-cancel">Renunță</button></div>':'<button class="btn yel" style="width:100%;margin-top:6px" data-act="new-idea">'+IC.plus+' Idee nouă</button>';
   h+='</main>';
@@ -651,6 +652,19 @@ function initMap(){
   if(UI.mv)MAP.setView(UI.mv.c,UI.mv.z); else if(pts.length)MAP.fitBounds(pts,{padding:[34,34],maxZoom:15});
   const fit=!UI.mv; setTimeout(()=>{ if(!MAP)return; MAP.invalidateSize(); if(fit&&pts.length)MAP.fitBounds(pts,{padding:[34,34],maxZoom:15,animate:false}); },80);
 }
+function minimapHtml(it){return '<div class="mm" role="img" aria-label="Locul pe hartă: '+esc(it.title)+'" data-lat="'+it.lat+'" data-lng="'+it.lng+'" data-t="'+esc(it.title)+'"></div>';}
+function initMinis(root){
+  if(typeof L==='undefined')return;
+  (root||document).querySelectorAll('.mm:not(.on)').forEach(el=>{
+    if(!el.offsetWidth)return; el.classList.add('on');
+    const la=+el.dataset.lat,ln=+el.dataset.lng;
+    const m=L.map(el,{zoomControl:true,attributionControl:false,dragging:!(L.Browser&&L.Browser.mobile),touchZoom:'center',scrollWheelZoom:false,doubleClickZoom:false,tap:false,minZoom:12,maxZoom:ART?16:18}).setView([la,ln],15);
+    new (getBase())('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:ART?16:19,maxNativeZoom:ART?14:18}).addTo(m);
+    L.marker([la,ln],{icon:L.divIcon({className:'pinw',html:'<div class="pin solid" style="--c:#D2452B"><svg viewBox="0 0 24 24" width="16" height="16" fill="#fff"><circle cx="12" cy="12" r="5"/></svg></div>',iconSize:[34,34],iconAnchor:[17,17]})}).addTo(m).bindTooltip(el.dataset.t,{permanent:false});
+    setTimeout(()=>{try{m.invalidateSize();m.setView([la,ln],15,{animate:false});}catch(e){}},120);
+  });
+}
+document.addEventListener('toggle',function(e){if(e.target&&e.target.matches&&e.target.matches('details[data-mm]')&&e.target.open)initMinis(e.target);},true);
 function gdir(it){return 'https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(it.lat!=null?it.lat+','+it.lng:(it.q||it.title)+' Berlin');}
 function gembed(it){const q=it.q||it.title; return 'https://www.google.com/maps?q='+encodeURIComponent(q+' Berlin')+(it.lat!=null?'&ll='+it.lat+','+it.lng:'')+'&z=16&output=embed';}
 window.addEventListener('load',function(){if(UI.tab==='harta')render();});
@@ -716,6 +730,7 @@ function renderLayer(){
   if(UI.dlg)h+=dlgHtml();
   L.innerHTML=h;
   document.body.style.overflow=(UI.open||UI.add||UI.dlg)?'hidden':'';
+  setTimeout(()=>initMinis(L),60);
   const n=document.querySelector('.sheet'); if(n&&st)n.scrollTop=st;
   if(UI.dlg&&UI.dlg.text!=null){const t=$('#dlgText'); if(t){t.focus();t.select();}}
 }
@@ -732,7 +747,7 @@ function sheetItem(it){
   h+='<div class="info">'+(it.hours?'<div><b>Program</b><span>'+esc(it.hours)+'</span></div>':'')+(it.price?'<div><b>Preț</b><span>'+esc(it.price)+'</span></div>':'')+(it.addr?'<div><b>Adresă</b><span>'+esc(it.addr)+'</span></div>':'')+'</div>';
   if(it.desc)h+='<p style="margin:8px 0">'+esc(it.desc)+'</p>';
   if(it.q||it.lat!=null){
-    if(!ART)h+='<iframe class="mapemb" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Google Maps: '+esc(it.title)+'" src="'+gembed(it)+'"></iframe>';
+    if(it.lat!=null)h+=minimapHtml(it);else if(!ART)h+='<iframe class="mapemb" loading="lazy" referrerpolicy="no-referrer-when-downgrade" title="Google Maps: '+esc(it.title)+'" src="'+gembed(it)+'"></iframe>';
     h+='<div class="row2" style="margin-top:10px"><a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent((it.q||it.title)+' Berlin')+'">Deschide în Maps</a><a class="btn pri" target="_blank" rel="noopener" href="'+gdir(it)+'">Navighează</a></div>';
   }
   h+='<label class="l">Notițele noastre</label><textarea class="fld" data-f="note" placeholder="Ce vrem să ținem minte…">'+esc(it.note)+'</textarea>';
